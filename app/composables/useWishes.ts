@@ -12,14 +12,21 @@ export interface Wish {
   /** Other shops (Shopee, Lazada, …) */
   shops: string[]
   note: string
+  /** Product picture: a small data URL (see utils/image), or a picture's web address, or '' */
+  image: string
   /** Category id, '' when uncategorized */
   cat: string
   /** When/why to buy: a Tag id, or '' */
   when: string
-  /** Starred items sort before the rest */
+  /** No longer shown; kept because the sheet still has the column */
   star: boolean
   /** Every price seen for this item (in its own currency), oldest first */
   prices: PricePoint[]
+  /**
+   * What the things under it are: 'set' = parts bought together (a PC build), its price is their sum;
+   * 'pick' = options, only one will be bought. '' = a single item (older sets are told by having no price).
+   */
+  kind: WishKind
   /** Id of the main item this one is bought together with (e.g. a pencil for an iPad), or '' */
   parent: string
   done: boolean
@@ -27,6 +34,8 @@ export interface Wish {
   /** Last edit (ms); the Google Sheet sync keeps whichever copy changed last */
   updatedAt: number
 }
+
+export type WishKind = '' | 'set' | 'pick'
 
 export interface PricePoint {
   price: number
@@ -65,8 +74,6 @@ export interface Tombstone {
 
 /** Category filter value meaning "items without a category" */
 export const NO_CATEGORY = '__none'
-/** Category filter value meaning "starred items" (across all categories) */
-export const STARRED = '__star'
 
 // Apple system colors; mid tones that read on both light and dark backgrounds.
 export const CATEGORY_COLORS = {
@@ -146,6 +153,8 @@ function cleanWish(raw: any): Wish | null {
     link: isUrl(raw.link) ? raw.link : '',
     shops: Array.isArray(raw.shops) ? raw.shops.filter(isUrl) : [],
     note: String(raw.note || ''),
+    image: isImageValue(raw.image) ? raw.image : '',
+    kind: raw.kind === 'set' || raw.kind === 'pick' ? raw.kind : '',
     cat: typeof raw.cat === 'string' ? raw.cat : '',
     when: cleanWhen(raw.when),
     star: !!raw.star,
@@ -277,13 +286,6 @@ function createStore() {
     w.updatedAt = Date.now()
     changed()
   }
-  function toggleStar(id: string) {
-    const w = items.value.find(x => x.id === id)
-    if (!w) return
-    w.star = !w.star
-    w.updatedAt = Date.now()
-    changed()
-  }
 
   /** Next color not yet used, so new categories look distinct. */
   function nextColor(): CategoryColor {
@@ -374,7 +376,18 @@ function createStore() {
 
   /** Merge what the sheet sent back; the copy with the later updatedAt wins. */
   function applyRemote(remote: { wishes: any[], categories: any[], tags?: any[] }, sentTombstones: Tombstone[]) {
-    items.value = mergeRemote(items.value, remote.wishes, cleanWish)
+    // A sheet script older than these columns drops them: keep this device's values.
+    const wishes = remote.wishes ?? []
+    sheetKeepsImages.value = !wishes.length || wishes.some(r => r && 'image' in r)
+    const mine = new Map(items.value.map(w => [w.id, w]))
+    for (const key of ['image', 'kind'] as const) {
+      if (!wishes.length || wishes.some(r => r && key in r)) continue
+      for (const r of wishes) {
+        const v = r && mine.get(String(r.id))?.[key]
+        if (v) r[key] = v
+      }
+    }
+    items.value = mergeRemote(items.value, wishes, cleanWish)
     categories.value = mergeRemote(categories.value, remote.categories, cleanCategory)
     // An older sheet script doesn't know about tags yet: keep them, and keep their deletions queued.
     if (Array.isArray(remote.tags)) tags.value = mergeRemote(tags.value, remote.tags, cleanTag)
@@ -395,12 +408,15 @@ function createStore() {
   }
 
   return {
-    items, categories, tags, upsert, remove, restore, toggle, toggleStar,
+    items, categories, tags, upsert, remove, restore, toggle,
     addCategory, updateCategory, removeCategory, categoryOf, parentOf, childrenOf, nextColor,
     addTag, removeTag, tagOf, tagRank,
     syncPayload, applyRemote, clearLocal,
   }
 }
+
+/** False when the Google Sheet's script is older than pictures and drops them */
+export const sheetKeepsImages = ref(true)
 
 function mergeRemote<T extends { id: string, updatedAt: number }>(local: T[], remote: any[], clean: (raw: any) => T | null): T[] {
   const byId = new Map(local.map(r => [r.id, r]))

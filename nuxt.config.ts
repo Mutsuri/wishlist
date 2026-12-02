@@ -22,8 +22,8 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'th' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'theme-color', content: '#f5f5f7', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#000000', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#e9eef6', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#10162b', media: '(prefers-color-scheme: dark)' },
         // Add to Home Screen: open full screen like an app
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'mobile-web-app-capable', content: 'yes' },
@@ -46,7 +46,7 @@ export default defineNuxtConfig({
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         {
           rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap',
+          href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Kodchasan:wght@600;700&display=swap',
         },
       ],
     },

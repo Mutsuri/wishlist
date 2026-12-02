@@ -27,22 +27,18 @@ async function doDisconnect() {
   emit('close')
 }
 
-const row = 'flex min-h-11 items-center gap-3 px-4'
+const row = 'flex min-h-12 items-center gap-3 px-4'
 const input = 'min-w-0 flex-1 bg-transparent py-2.5 text-[15px] outline-none placeholder:text-sub/60'
-const group = 'overflow-hidden rounded-xl bg-card divide-y divide-line ring-1 ring-line'
+const group = 'overflow-hidden rounded-2xl bg-card divide-y divide-line ring-1 ring-line'
 </script>
 
 <template>
   <form novalidate class="flex flex-col" @submit.prevent="save">
-    <div class="sticky top-0 z-10 -mx-4 mb-4 grid grid-cols-[1fr_auto_1fr] items-center border-b border-line bg-bg/85 px-4 py-3 backdrop-blur-xl lg:-mx-6 lg:px-6">
-      <span />
-      <span class="text-[17px] font-semibold">Google Sheet</span>
-      <button type="button" class="justify-self-end text-[17px] font-semibold text-accent transition-opacity hover:opacity-70 active:opacity-40" @click="emit('close')">เสร็จ</button>
-    </div>
+    <SheetHeader title="Google Sheet" @close="emit('close')" />
 
     <div class="flex flex-col gap-6">
       <!-- Status -->
-      <div class="flex items-start gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-line" aria-live="polite">
+      <div class="flex items-start gap-3 rounded-2xl bg-card px-4 py-3 ring-1 ring-line" aria-live="polite">
         <span class="mt-1.5 size-2.5 shrink-0 rounded-full" :class="dot" aria-hidden="true" />
         <div class="min-w-0 flex-1 text-[14px]">
           <p v-if="sync.status === 'off'" class="font-medium">ยังไม่ได้เชื่อมต่อ</p>
@@ -58,7 +54,7 @@ const group = 'overflow-hidden rounded-xl bg-card divide-y divide-line ring-1 ri
         <button
           v-if="sync.status !== 'off'"
           type="button"
-          class="shrink-0 self-center rounded-full bg-fill px-3 py-1 text-[13px] font-medium text-accent transition hover:bg-accent/10 active:scale-95 disabled:opacity-50"
+          class="shrink-0 self-center rounded-full bg-fill px-3 py-1 text-[13px] font-medium text-link transition hover:bg-link/10 active:scale-95 disabled:opacity-50"
           :disabled="sync.status === 'syncing'"
           @click="syncNow()"
         >
@@ -75,7 +71,7 @@ const group = 'overflow-hidden rounded-xl bg-card divide-y divide-line ring-1 ri
           <label :class="row">
             <span class="w-16 shrink-0 text-[15px]">รหัสลับ</span>
             <input id="sy-secret" v-model="secret" :class="input" :type="showSecret ? 'text' : 'password'" placeholder="SECRET ใน Apps Script" autocomplete="off" spellcheck="false">
-            <button type="button" class="shrink-0 text-[13px] font-medium text-accent transition-opacity hover:opacity-70" @click="showSecret = !showSecret">
+            <button type="button" class="shrink-0 text-[13px] font-medium text-link transition-opacity hover:opacity-70" @click="showSecret = !showSecret">
               {{ showSecret ? 'ซ่อน' : 'แสดง' }}
             </button>
           </label>
@@ -87,14 +83,14 @@ const group = 'overflow-hidden rounded-xl bg-card divide-y divide-line ring-1 ri
 
       <button
         type="submit"
-        class="rounded-xl bg-accent py-3 text-[16px] font-medium text-white transition hover:brightness-110 active:scale-[0.99] disabled:opacity-40"
+        class="rounded-2xl bg-accent py-3 text-[16px] font-medium text-on-accent transition hover:brightness-110 active:scale-[0.99] disabled:opacity-40"
         :disabled="!url.trim() || !secret.trim() || urlLooksWrong || sync.status === 'syncing'"
       >
         บันทึกและเชื่อมต่อใหม่
       </button>
 
       <template v-if="sync.status !== 'off'">
-        <div v-if="confirmDisconnect" class="flex items-center gap-3 rounded-xl bg-red/8 px-4 py-3 text-[14px]">
+        <div v-if="confirmDisconnect" class="flex items-center gap-3 rounded-2xl bg-red/8 px-4 py-3 text-[14px]">
           <span class="min-w-0 flex-1">เลิกเชื่อมต่อ? ข้อมูลในเครื่องนี้จะถูกล้าง ข้อมูลในชีตยังอยู่ครบ</span>
           <button type="button" class="shrink-0 font-medium text-sub transition hover:text-ink" @click="confirmDisconnect = false">ยกเลิก</button>
           <button type="button" class="shrink-0 font-semibold text-red transition hover:opacity-70" @click="doDisconnect">เลิกเชื่อมต่อ</button>

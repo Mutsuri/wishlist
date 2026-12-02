@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
       :aria-label="`${label}: ${picked?.label ?? ''}`"
       class="inline-flex items-center rounded-full bg-fill font-medium text-ink ring-1 ring-transparent transition hover:bg-card hover:shadow-sm hover:ring-line active:scale-95"
       :class="[
-        compact ? 'gap-1 py-1 pr-2 pl-2.5 text-[12px] sm:gap-1.5 sm:py-1.5 sm:pr-3 sm:text-[13px]' : 'gap-1.5 py-1.5 pr-3 text-[13px]',
+        compact ? 'min-h-11 gap-1.5 pr-3 pl-3.5 text-[14px]' : 'min-h-10 gap-1.5 pr-3 text-[14px]',
         hideLabel ? 'pl-3' : compact ? 'sm:pl-4' : 'pl-4',
       ]"
       @click="open ? hide() : show()"
@@ -106,9 +106,6 @@ onBeforeUnmount(() => {
       @keydown.up.prevent="show"
     >
       <span v-if="!hideLabel" class="text-sub" :class="compact && 'hidden sm:inline'">{{ label }}</span>
-      <svg v-if="compact" viewBox="0 0 16 16" class="size-3 shrink-0 fill-none stroke-sub stroke-[1.6] sm:hidden" aria-hidden="true">
-        <path d="M5 3v10M2.5 10.5L5 13l2.5-2.5M11 13V3M8.5 5.5L11 3l2.5 2.5" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
       <span>{{ current }}</span>
       <svg viewBox="0 0 12 12" class="size-2.5 fill-none stroke-sub stroke-[1.8] transition" :class="open && 'rotate-180'" aria-hidden="true">
         <path d="M3 4.5l3 3 3-3" stroke-linecap="round" stroke-linejoin="round" />
@@ -128,7 +125,7 @@ onBeforeUnmount(() => {
         role="menu"
         :aria-label="label"
         :style="pos"
-        class="fixed z-[60] w-max max-w-[calc(100vw-24px)] min-w-[200px] overflow-y-auto rounded-[12px] bg-card/80 p-1.5 font-sans shadow-[0_10px_40px_rgb(0_0_0/0.18),0_2px_8px_rgb(0_0_0/0.08)] ring-1 ring-line backdrop-blur-2xl backdrop-saturate-150"
+        class="fixed z-[60] w-max max-w-[calc(100vw-24px)] min-w-[200px] overflow-y-auto rounded-2xl bg-card p-1.5 font-sans shadow-[0_10px_40px_rgb(0_0_0/0.18),0_2px_8px_rgb(0_0_0/0.08)] ring-1 ring-line backdrop-blur-2xl backdrop-saturate-150"
         :class="upward ? (pos.right ? 'origin-bottom-right' : 'origin-bottom-left') : (pos.right ? 'origin-top-right' : 'origin-top-left')"
         @keydown.down.prevent="move(1)"
         @keydown.up.prevent="move(-1)"
@@ -142,7 +139,7 @@ onBeforeUnmount(() => {
           type="button"
           role="menuitemradio"
           :aria-checked="model === o.value"
-          class="flex w-full items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[14px] text-ink outline-none transition-colors duration-75 hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white"
+          class="flex w-full items-center gap-2 min-h-11 rounded-xl px-2.5 py-1.5 text-left text-[15px] text-ink outline-none transition-colors duration-75 hover:bg-fill focus-visible:bg-fill"
           @click="pick(o.value)"
           @mouseenter="active = i; items[i]?.focus()"
         >
