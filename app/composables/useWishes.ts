@@ -62,7 +62,10 @@ export interface Category {
 /** A deleted item and the accessories it had, kept so the delete can be undone */
 export interface Removed {
   wish: Wish
+  /** Items that hung on it and were let go as items of their own */
   children: string[]
+  /** Items deleted along with it (the parts of a set, the options of a pick) */
+  inside?: Wish[]
 }
 
 /** A deletion still to be sent to the Google Sheet */
@@ -247,10 +250,22 @@ function createStore() {
     else items.value.push(stamped)
     changed()
   }
-  /** Delete an item; returns what restore() needs to undo it. */
-  function remove(id: string): Removed | null {
+  /**
+   * Delete an item; returns what restore() needs to undo it. With `withInside`, what hangs on it
+   * goes too (a set or a pick is one thing); otherwise those stay as items of their own.
+   */
+  function remove(id: string, withInside = false): Removed | null {
     const gone = items.value.find(x => x.id === id)
     if (!gone) return null
+    const copy = (w: Wish) => ({ ...w, shops: [...w.shops], prices: w.prices.map(p => ({ ...p })) })
+    if (withInside) {
+      const inside = items.value.filter(x => x.parent === id)
+      items.value = items.value.filter(x => x.id !== id && x.parent !== id)
+      bury('wish', id)
+      for (const k of inside) bury('wish', k.id)
+      changed()
+      return { wish: copy(gone), children: [], inside: inside.map(copy) }
+    }
     items.value = items.value.filter(x => x.id !== id)
     bury('wish', id)
     // Things bought together with it stay, as items of their own.
@@ -269,8 +284,9 @@ function createStore() {
   /** Undo a delete. A fresh updatedAt makes it win over the deletion, even if the sheet already has it. */
   function restore(r: Removed) {
     const now = Date.now()
-    tombstones.value = tombstones.value.filter(t => !(t.kind === 'wish' && t.id === r.wish.id))
-    if (!items.value.some(x => x.id === r.wish.id)) items.value.push({ ...r.wish, updatedAt: now })
+    const back = new Set([r.wish.id, ...(r.inside ?? []).map(k => k.id)])
+    tombstones.value = tombstones.value.filter(t => !(t.kind === 'wish' && back.has(t.id)))
+    for (const w of [r.wish, ...(r.inside ?? [])]) if (!items.value.some(x => x.id === w.id)) items.value.push({ ...w, updatedAt: now })
     for (const w of items.value) {
       if (r.children.includes(w.id) && !w.parent) {
         w.parent = r.wish.id

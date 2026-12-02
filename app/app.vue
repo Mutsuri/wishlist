@@ -230,13 +230,19 @@ function runToast() {
   t?.run()
 }
 function onRemove(id: string) {
-  if (editing.value?.id === id) closeForm()
-  const removed = remove(id)
+  const w = items.value.find(x => x.id === id)
+  if (!w) return
+  // A set or a pick is one thing: deleting it deletes what's in it. Older accessories of a single
+  // item stay, as items of their own.
+  const group = childrenOf(id).length > 0 && (w.kind === 'set' || w.kind === 'pick' || (!w.kind && !w.price))
+  if (editing.value && (editing.value.id === id || (group && editing.value.parent === id))) closeForm()
+  const removed = remove(id, group)
   if (!removed) return
   const kids = removed.children.length
+  const inside = removed.inside?.length ?? 0
   showToast({
     text: `ลบ “${removed.wish.name}” แล้ว`,
-    note: kids ? `ของที่ซื้อคู่ ${kids} ชิ้นแยกออกมา` : undefined,
+    note: inside ? `รวมของข้างใน ${inside} ชิ้น` : kids ? `ของที่ซื้อคู่ ${kids} ชิ้นแยกออกมา` : undefined,
     label: 'เลิกทำ', undo: true, run: () => restore(removed),
   })
 }
