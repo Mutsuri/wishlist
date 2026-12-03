@@ -4,7 +4,7 @@ import { sheetKeepsImages } from '~/composables/useWishes'
 
 /** A thing hung on this one, as typed in the form; `id` is set for ones that already exist */
 /** `adopt`: an item already noted down, pulled in under this one */
-export interface KidDraft { id?: string, name: string, price: string, link: string, shops: string[], image: string, unlink?: boolean, adopt?: boolean }
+export interface KidDraft { id?: string, name: string, price: string, link: string, shops: string[], image: string, unlink?: boolean, adopt?: boolean, lead?: boolean }
 
 const props = defineProps<{
   item: Wish | null
@@ -142,6 +142,8 @@ const asSet = computed(() => mode.value !== 'one')
 /** Links typed on a group before it became one stay editable, so they can be cleared */
 const hadLinks = !!(props.item?.link || props.item?.shops.length)
 let priceBefore = ''
+/** The product that became the first part when switching to a set/pick, so switching back undoes it */
+let moved: { kid: KidDraft, name: string } | null = null
 function setMode(m: Mode) {
   if (m === mode.value) return
   const was = mode.value
@@ -149,18 +151,35 @@ function setMode(m: Mode) {
   if (was === 'one') {
     priceBefore = f.price
     f.price = ''
-    // What was typed as one product (price, links, picture) becomes the first part or option, and the
-    // name field is left for the whole set ("ตู้เย็น"), or blank to be named after what's in it.
-    const typed = !props.item && !kids.value.length && (f.price || priceBefore || f.link || f.shops.some(Boolean) || f.image)
-    if (typed) {
-      kids.value.push({ name: f.name.trim(), price: priceBefore, link: f.link, shops: f.shops.filter(Boolean), image: f.image })
-      Object.assign(f, { name: '', link: '', shops: [], image: '' })
+    // What was one product (price, links, picture), new or already saved, becomes the first part or
+    // option. The name is left for the whole thing ("ตู้เย็น"), or blank to be named after what's in it;
+    // an item that already had parts keeps its name for the set.
+    const product = priceBefore || f.link || f.shops.some(Boolean) || f.image
+    if (product) {
+      const others = kids.value.some(k => !k.unlink && (k.id || k.name.trim()))
+      const kid: KidDraft = { name: f.name.trim(), price: priceBefore, link: f.link, shops: f.shops.filter(Boolean), image: f.image, lead: true }
+      kids.value.unshift(kid)
+      moved = { kid, name: f.name }
+      Object.assign(f, { name: m === 'set' && others ? f.name : '', link: '', shops: [], image: '' })
       priceBefore = ''
-      addKid()
+      if (!others) addKid()
     }
     else if (!kids.value.some(k => !k.unlink)) addKid()
   }
-  else if (m === 'one') f.price = priceBefore
+  else if (m === 'one') {
+    // Back to one product: what was moved out comes back, as it now is
+    const i = moved ? kids.value.indexOf(moved.kid) : -1
+    if (moved && i >= 0) {
+      const k = moved.kid
+      kids.value.splice(i, 1)
+      // Drop the blank row added alongside it
+      const blank = kids.value.findIndex(x => !x.id && !x.name.trim() && !x.price.trim() && !x.link.trim() && !x.image && !x.shops.some(Boolean))
+      if (blank >= 0) kids.value.splice(blank, 1)
+      Object.assign(f, { name: f.name.trim() || k.name || moved.name, price: k.price, link: k.link, shops: [...k.shops], image: k.image })
+    }
+    else f.price = priceBefore
+    moved = null
+  }
 }
 const partPrices = computed(() => kids.value
   .filter(k => !k.unlink && (k.id || k.name.trim()))

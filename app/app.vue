@@ -192,6 +192,8 @@ function onSave(w: Wish, kids: KidDraft[] = []) {
   upsert(w)
   // Things typed in under it: new ones become items hung on it, existing ones take the edits.
   const now = Date.now()
+  // The product a single item was before it became a set goes ahead of the parts it already had
+  const first = Math.min(now, ...childrenOf(w.id).map(k => k.created))
   kids.forEach((k, i) => {
     const price = Number(k.price) || 0
     const old = k.id ? items.value.find(x => x.id === k.id) : undefined
@@ -203,7 +205,7 @@ function onSave(w: Wish, kids: KidDraft[] = []) {
     else if (!k.unlink && k.name) {
       upsert({
         id: newId('w'), name: k.name, price, currency: w.currency, link: k.link, shops: k.shops, note: '', image: k.image, kind: '',
-        cat: w.cat, when: '', star: false, prices: [], parent: w.id, done: false, created: now + i + 1, updatedAt: now,
+        cat: w.cat, when: '', star: false, prices: [], parent: w.id, done: false, created: k.lead ? first - 1 : now + i + 1, updatedAt: now,
       })
     }
   })
