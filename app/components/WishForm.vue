@@ -150,14 +150,13 @@ function setMode(m: Mode) {
     priceBefore = f.price
     f.price = ''
     // What was typed as one product (price, links, picture) becomes the first part or option, and the
-    // name field is left for the whole set: "ตู้เย็น", with each fridge as an option under it.
+    // name field is left for the whole set ("ตู้เย็น"), or blank to be named after what's in it.
     const typed = !props.item && !kids.value.length && (f.price || priceBefore || f.link || f.shops.some(Boolean) || f.image)
     if (typed) {
       kids.value.push({ name: f.name.trim(), price: priceBefore, link: f.link, shops: f.shops.filter(Boolean), image: f.image })
       Object.assign(f, { name: '', link: '', shops: [], image: '' })
       priceBefore = ''
       addKid()
-      nextTick(() => nameEl.value?.focus())
     }
     else if (!kids.value.some(k => !k.unlink)) addKid()
   }
@@ -270,8 +269,9 @@ async function addShop() {
 
 function submit() {
   error.value = ''
-  const name = f.name.trim()
-  if (!name) { error.value = 'ใส่ชื่อของก่อนนะ'; nameEl.value?.focus(); return }
+  // A set or a pick may go unnamed: it is called after what's in it.
+  const name = f.name.trim() || (asSet.value ? autoName.value : '')
+  if (!name) { error.value = asSet.value ? 'ใส่ชื่อของอย่างน้อยหนึ่งชิ้นก่อนนะ' : 'ใส่ชื่อของก่อนนะ'; (asSet.value ? kidsEl.value?.querySelector('input') : nameEl.value)?.focus(); return }
   const price = parsedPrice.value
   if (price < 0) { error.value = 'ราคาต้องไม่ติดลบ'; return }
   const link = normUrl(f.link)
@@ -328,7 +328,24 @@ const pickedWhen = computed(() => mainItem.value ? undefined : tags.value.find(t
 const eyelet = computed(() => pickedCat.value ? CATEGORY_COLORS[pickedCat.value.color] : 'var(--c-sub)')
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-const namePlaceholder = computed(() => mode.value === 'set' ? 'ชื่อชุด เช่น จัดสเปคคอม' : mode.value === 'pick' ? 'กำลังเลือกอะไร เช่น ตู้เย็น' : 'ชื่อของที่อยากได้')
+/**
+ * The name a set or pick gets when none is typed: the words its things share ("Mijia Refrigerator"),
+ * or else their names together ("Aeron หรือ Vertagear").
+ */
+const autoName = computed(() => {
+  const names = kids.value.filter(k => !k.unlink && k.name.trim()).map(k => k.name.trim())
+  if (!names.length) return ''
+  if (names.length === 1) return names[0]!
+  const words = names.map(n => n.split(/\s+/))
+  const shared: string[] = []
+  for (let i = 0; words.every(w => w[i] !== undefined && w[i]!.toLowerCase() === words[0]![i]!.toLowerCase()); i++) shared.push(words[0]![i]!)
+  if (shared.length) return shared.join(' ')
+  const joined = names.slice(0, 2).join(mode.value === 'pick' ? ' หรือ ' : ' + ')
+  return names.length > 2 ? `${joined} …` : joined
+})
+const namePlaceholder = computed(() => !asSet.value ? 'ชื่อของที่อยากได้'
+  : autoName.value ? autoName.value
+  : mode.value === 'set' ? 'ชื่อชุด เช่น จัดสเปคคอม' : 'กำลังเลือกอะไร เช่น ตู้เย็น')
 const modes: { id: Mode, label: string, hint: string }[] = [
   { id: 'one', label: 'ของชิ้นเดียว', hint: 'ของชิ้นเดียว มีราคาของตัวเอง' },
   { id: 'set', label: 'จัดเป็นชุด', hint: 'เช่น จัดสเปคคอม: ซื้อทุกชิ้น ราคารวมจากทุกชิ้นในชุด' },
@@ -415,6 +432,9 @@ const minus = 'grid size-9 shrink-0 place-items-center rounded-full text-sub tra
           :placeholder="namePlaceholder"
           autocomplete="off"
         >
+        <p v-if="asSet && !f.name.trim()" class="mt-1 text-[13px] text-sub">
+          ไม่ต้องตั้งชื่อก็ได้{{ autoName ? ' จะใช้ชื่อตามที่เห็นด้านบน' : ' จะตั้งตามชื่อของข้างใน' }}
+        </p>
         <p class="mt-1 min-h-5 text-[14px] text-sub">
           {{ [pickedCat?.name, pickedWhen?.label].filter(Boolean).join(' · ') || 'เลือกหมวดกับแผนซื้อได้ทางขวา' }}
         </p>
