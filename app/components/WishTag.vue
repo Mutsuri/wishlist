@@ -197,6 +197,8 @@ function onMenu(id: string) {
 
       <!-- Name, price, shops -->
       <div class="flex flex-col px-4 pt-3 pb-3.5">
+        <!-- A notebook says what it is first, so its name gets the whole width -->
+        <span v-if="isGroup" class="mb-1.5 self-start rounded-full px-2 py-0.5 text-[12px] font-medium" :class="picked ? 'bg-green/15 text-green' : 'bg-fill text-sub'">{{ badge }}</span>
         <div class="flex items-start gap-2">
           <h3 class="line-clamp-2 min-w-0 flex-1 text-[16px] leading-snug font-semibold break-words">
             <!-- after: makes the whole card open it; other controls sit above it -->
@@ -210,7 +212,6 @@ function onMenu(id: string) {
               {{ wish.name }}
             </button>
           </h3>
-          <span v-if="isGroup" class="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium" :class="picked ? 'bg-green/15 text-green' : 'bg-fill text-sub'">{{ badge }}</span>
         </div>
         <p v-if="when" class="mt-0.5 text-[12.5px] text-sub">{{ when.label }}</p>
         <p v-if="wish.note" class="mt-1 line-clamp-2 text-[13.5px] leading-snug text-sub" :title="wish.note">{{ wish.note }}</p>

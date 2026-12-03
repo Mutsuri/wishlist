@@ -198,11 +198,11 @@ function onSave(w: Wish, kids: KidDraft[] = []) {
     if (old) {
       if (k.unlink) upsert({ ...old, parent: '' })
       // One pulled in from the list joins this group, with its category; its own plan gives way to the group's.
-      else if (k.adopt || old.name !== k.name || old.price !== price || old.link !== k.link) upsert({ ...old, name: k.name || old.name, price, link: k.link, ...(k.adopt ? { parent: w.id, cat: w.cat, when: '' } : {}) })
+      else if (k.adopt || old.name !== k.name || old.price !== price || old.link !== k.link || old.image !== k.image || old.shops.join() !== k.shops.join()) upsert({ ...old, name: k.name || old.name, price, link: k.link, shops: k.shops, image: k.image, ...(k.adopt ? { parent: w.id, cat: w.cat, when: '' } : {}) })
     }
     else if (!k.unlink && k.name) {
       upsert({
-        id: newId('w'), name: k.name, price, currency: w.currency, link: k.link, shops: [], note: '', image: '', kind: '',
+        id: newId('w'), name: k.name, price, currency: w.currency, link: k.link, shops: k.shops, note: '', image: k.image, kind: '',
         cat: w.cat, when: '', star: false, prices: [], parent: w.id, done: false, created: now + i + 1, updatedAt: now,
       })
     }

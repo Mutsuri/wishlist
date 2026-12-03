@@ -4,7 +4,7 @@ import { sheetKeepsImages } from '~/composables/useWishes'
 
 /** A thing hung on this one, as typed in the form; `id` is set for ones that already exist */
 /** `adopt`: an item already noted down, pulled in under this one */
-export interface KidDraft { id?: string, name: string, price: string, link: string, unlink?: boolean, adopt?: boolean }
+export interface KidDraft { id?: string, name: string, price: string, link: string, shops: string[], image: string, unlink?: boolean, adopt?: boolean }
 
 const props = defineProps<{
   item: Wish | null
@@ -62,7 +62,50 @@ function onPaste(e: ClipboardEvent) {
   // Only a picture is taken here; pasted text goes to the field as usual.
   if (!d || ![...d.items].some(i => i.kind === 'file' && i.type.startsWith('image/'))) return
   e.preventDefault()
+  // In a set or a pick the picture belongs to the part being typed in (or the first without one).
+  const inKid = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-kid]')?.dataset.kid
+  if (asSet.value || inKid !== undefined) {
+    const i = inKid !== undefined ? Number(inKid) : lastKid.value >= 0 ? lastKid.value : kids.value.findIndex(k => !k.unlink && !k.image)
+    if (kids.value[i]) kidImage(i, imageFrom(d))
+    return
+  }
   takeImage(imageFrom(d))
+}
+
+// Each part of a set (or option of a pick) has its own picture too.
+const kidPickEl = ref<HTMLInputElement>()
+const kidBusy = ref(-1)
+const kidDrop = ref(-1)
+const lastKid = ref(-1)
+let kidPickFor = -1
+async function kidImage(i: number, job: Promise<string | null>) {
+  kidBusy.value = i
+  imageError.value = ''
+  try {
+    const v = await job
+    if (v && kids.value[i]) kids.value[i]!.image = v
+    else if (!v) imageError.value = 'ไม่เจอรูปในสิ่งที่วางมา'
+  }
+  catch (e) { imageError.value = e instanceof Error ? e.message : 'ใส่รูปนี้ไม่ได้' }
+  finally { kidBusy.value = -1 }
+}
+function pickKidImage(i: number) {
+  kidPickFor = i
+  kidPickEl.value?.click()
+}
+function onKidPick() {
+  const file = kidPickEl.value?.files?.[0]
+  if (file && kidPickFor >= 0) kidImage(kidPickFor, shrinkImage(file))
+  if (kidPickEl.value) kidPickEl.value.value = ''
+}
+function onKidDrop(i: number, e: DragEvent) {
+  kidDrop.value = -1
+  kidImage(i, imageFrom(e.dataTransfer))
+}
+async function addKidShop(i: number) {
+  kids.value[i]!.shops.push('')
+  await nextTick()
+  kidsEl.value?.querySelector<HTMLInputElement>(`#wf-kid-${i}-shop-${kids.value[i]!.shops.length - 1}`)?.focus()
 }
 function onDrop(e: DragEvent) {
   dropping.value = false
@@ -78,12 +121,12 @@ defineExpose({ focus: () => nameEl.value?.focus() })
 
 // "Buy together with": one level only, so an item that already has accessories can't be one.
 // Things hung on this one can be typed right here (a NAS, then its drives) and are saved with it.
-const kids = ref<KidDraft[]>(props.item ? childrenOf(props.item.id).map(k => ({ id: k.id, name: k.name, price: k.price ? String(k.price) : '', link: k.link })) : [])
+const kids = ref<KidDraft[]>(props.item ? childrenOf(props.item.id).map(k => ({ id: k.id, name: k.name, price: k.price ? String(k.price) : '', link: k.link, shops: [...k.shops], image: k.image })) : [])
 const kidsEl = ref<HTMLElement>()
 const hasChildren = computed(() => kids.value.some(k => !k.unlink && (k.id || k.name.trim())))
 async function addKid(after?: number) {
   const at = after === undefined ? kids.value.length : after + 1
-  kids.value.splice(at, 0, { name: '', price: '', link: '' })
+  kids.value.splice(at, 0, { name: '', price: '', link: '', shops: [], image: '' })
   await nextTick()
   kidsEl.value?.querySelector<HTMLInputElement>(`#wf-kid-${at}`)?.focus()
 }
@@ -106,7 +149,17 @@ function setMode(m: Mode) {
   if (was === 'one') {
     priceBefore = f.price
     f.price = ''
-    if (!kids.value.some(k => !k.unlink)) addKid()
+    // What was typed as one product (price, links, picture) becomes the first part or option, and the
+    // name field is left for the whole set: "ตู้เย็น", with each fridge as an option under it.
+    const typed = !props.item && !kids.value.length && (f.price || priceBefore || f.link || f.shops.some(Boolean) || f.image)
+    if (typed) {
+      kids.value.push({ name: f.name.trim(), price: priceBefore, link: f.link, shops: f.shops.filter(Boolean), image: f.image })
+      Object.assign(f, { name: '', link: '', shops: [], image: '' })
+      priceBefore = ''
+      addKid()
+      nextTick(() => nameEl.value?.focus())
+    }
+    else if (!kids.value.some(k => !k.unlink)) addKid()
   }
   else if (m === 'one') f.price = priceBefore
 }
@@ -127,12 +180,12 @@ const adoptable = computed(() => items.value.filter(w =>
 function adopt(id: string) {
   const w = items.value.find(x => x.id === id)
   if (!w) return
-  const draft: KidDraft = { id: w.id, name: w.name, price: w.price ? String(w.price) : '', link: w.link, adopt: true }
+  const draft: KidDraft = { id: w.id, name: w.name, price: w.price ? String(w.price) : '', link: w.link, shops: [...w.shops], image: w.image, adopt: true }
   // A new group starts in the plan and category of what it gathers
   if (!f.when && w.when) f.when = w.when
   if (!f.cat && w.cat) f.cat = w.cat
   // It takes the place of an empty row, if there is one
-  const blank = kids.value.findIndex(k => !k.id && !k.name.trim() && !k.price.trim() && !k.link.trim())
+  const blank = kids.value.findIndex(k => !k.id && !k.name.trim() && !k.price.trim() && !k.link.trim() && !k.image && !k.shops.some(Boolean))
   if (blank >= 0) kids.value.splice(blank, 1, draft)
   else kids.value.push(draft)
 }
@@ -230,11 +283,18 @@ function submit() {
     if (u && !shops.includes(u)) shops.push(u)
   }
   // Each thing in it can have its own shop page
-  const kidLinks: string[] = []
+  const kidLinks: { link: string, shops: string[] }[] = []
   for (const k of kids.value) {
+    const bad = () => { error.value = `ลิงก์ของ ${k.name.trim() || 'ชิ้นที่เพิ่มไว้'} ไม่ถูกต้อง ลองวางใหม่อีกครั้ง` }
     const u = k.unlink ? '' : normUrl(k.link)
-    if (u === null) { error.value = `ลิงก์ของ ${k.name.trim() || 'ชิ้นที่เพิ่มไว้'} ไม่ถูกต้อง ลองวางใหม่อีกครั้ง`; return }
-    kidLinks.push(u)
+    if (u === null) return bad()
+    const ks: string[] = []
+    for (const x of k.unlink ? [] : k.shops) {
+      const v = normUrl(x)
+      if (v === null) return bad()
+      if (v && !ks.includes(v)) ks.push(v)
+    }
+    kidLinks.push({ link: u, shops: ks })
   }
   emit('save', {
     id: props.item?.id ?? 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -257,7 +317,7 @@ function submit() {
     updatedAt: Date.now(),
   }, mainItem.value ? [] : kids.value
     .filter(k => asSet.value || k.id)
-    .map((k, i) => ({ ...k, name: k.name.trim(), link: kidLinks[i] ?? '', price: String(Number(k.price.replace(/[^\d.]/g, '')) || 0) }))
+    .map(k => ({ ...k, name: k.name.trim(), ...(kidLinks[kids.value.indexOf(k)] ?? { link: '', shops: [] }), price: String(Number(k.price.replace(/[^\d.]/g, '')) || 0) }))
     .filter(k => k.id || k.name))
 }
 
@@ -268,6 +328,7 @@ const pickedWhen = computed(() => mainItem.value ? undefined : tags.value.find(t
 const eyelet = computed(() => pickedCat.value ? CATEGORY_COLORS[pickedCat.value.color] : 'var(--c-sub)')
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
+const namePlaceholder = computed(() => mode.value === 'set' ? 'ชื่อชุด เช่น จัดสเปคคอม' : mode.value === 'pick' ? 'กำลังเลือกอะไร เช่น ตู้เย็น' : 'ชื่อของที่อยากได้')
 const modes: { id: Mode, label: string, hint: string }[] = [
   { id: 'one', label: 'ของชิ้นเดียว', hint: 'ของชิ้นเดียว มีราคาของตัวเอง' },
   { id: 'set', label: 'จัดเป็นชุด', hint: 'เช่น จัดสเปคคอม: ซื้อทุกชิ้น ราคารวมจากทุกชิ้นในชุด' },
@@ -301,9 +362,26 @@ const minus = 'grid size-9 shrink-0 place-items-center rounded-full text-sub tra
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8">
       <!-- Left: the card itself, filled in where it will show, with what's used with it below -->
       <div class="flex min-w-0 flex-col self-start">
+      <!-- What's being noted down: one product, a set of parts, or options to pick from -->
+      <div v-if="!mainItem" class="mb-3 grid grid-cols-3 rounded-[20px] bg-fill p-1 text-[14px] font-medium" role="group" aria-label="ที่จดเป็น">
+        <button
+          v-for="m in modes"
+          :key="m.id"
+          type="button"
+          :aria-pressed="mode === m.id"
+          :title="m.hint"
+          class="min-h-10 rounded-full px-2 leading-tight transition"
+          :class="mode === m.id ? 'bg-card shadow-sm' : 'text-sub hover:text-ink'"
+          @click="setMode(m.id)"
+        >
+          {{ m.label }}
+        </button>
+      </div>
+      <p v-if="asSet" class="-mt-1 mb-3 px-2 text-[13px] text-sub">{{ modes.find(m => m.id === mode)?.hint }} แต่ละชิ้นมีรูป ราคา และลิงก์ของตัวเองด้านล่าง</p>
       <div class="overflow-hidden rounded-[22px] border border-line bg-card shadow-[0_10px_30px_-18px_var(--color-shadow)]">
-        <!-- Photo -->
+        <!-- Photo (a set or a pick shows its parts' pictures instead) -->
         <div
+          v-if="!asSet || f.image"
           class="group/photo relative grid aspect-[16/10] place-items-center bg-fill transition"
           :class="dropping && 'ring-4 ring-accent ring-inset'"
           @dragover.prevent="dropping = true"
@@ -334,27 +412,13 @@ const minus = 'grid size-9 shrink-0 place-items-center rounded-full text-sub tra
           v-model="f.name"
           class="w-full min-w-0 border-b-2 border-transparent bg-transparent pb-1 text-[22px] leading-snug font-semibold outline-none placeholder:font-normal placeholder:text-sub/70 focus:border-link"
           maxlength="120"
-          placeholder="ชื่อของที่อยากได้"
+          :placeholder="namePlaceholder"
           autocomplete="off"
         >
         <p class="mt-1 min-h-5 text-[14px] text-sub">
           {{ [pickedCat?.name, pickedWhen?.label].filter(Boolean).join(' · ') || 'เลือกหมวดกับแผนซื้อได้ทางขวา' }}
         </p>
 
-        <div v-if="!mainItem" class="mt-3 inline-flex max-w-full flex-wrap rounded-[20px] bg-fill p-1 text-[14px] font-medium" role="group" aria-label="ของชิ้นนี้เป็น">
-          <button
-            v-for="m in modes"
-            :key="m.id"
-            type="button"
-            :aria-pressed="mode === m.id"
-            :title="m.hint"
-            class="min-h-9 rounded-full px-4 transition"
-            :class="mode === m.id ? 'bg-card shadow-sm' : 'text-sub hover:text-ink'"
-            @click="setMode(m.id)"
-          >
-            {{ m.label }}
-          </button>
-        </div>
 
         <div v-if="asSet" class="mt-4">
           <p class="text-[13px] font-semibold tracking-wide text-sub">{{ mode === 'pick' ? 'ช่วงราคา' : 'ราคารวมทั้งชุด' }}</p>
@@ -425,44 +489,97 @@ const minus = 'grid size-9 shrink-0 place-items-center rounded-full text-sub tra
         <template v-for="(k, i) in kids" :key="i">
           <div
             v-if="!k.unlink && (asSet || k.id)"
-            class="relative mt-2 ml-8 flex flex-wrap items-center gap-x-2 rounded-2xl border border-line bg-card py-1 pr-1 pl-2"
+            :data-kid="i"
+            class="relative mt-2 ml-8 flex gap-3 rounded-2xl border bg-card p-2.5 transition"
+            :class="kidDrop === i ? 'border-accent ring-2 ring-accent' : 'border-line'"
+            @focusin="lastKid = i"
+            @dragover.prevent="kidDrop = i"
+            @dragleave.self="kidDrop = -1"
+            @drop.prevent="onKidDrop(i, $event)"
           >
-            <span class="pointer-events-none absolute top-1/2 -left-5 h-0.5 w-5" :style="{ background: eyelet }" aria-hidden="true" />
-            <span class="pointer-events-none absolute -top-2 -left-5 h-[calc(50%+9px)] w-0.5" :style="{ background: eyelet }" aria-hidden="true" />
-            <input
-              :id="`wf-kid-${i}`"
-              v-model="k.name"
-              class="h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-sub/80 focus:bg-bg"
-              maxlength="120"
-              :placeholder="mode === 'pick' ? `ตัวเลือกที่ ${i + 1}` : asSet ? (i === 0 ? 'เช่น CPU, การ์ดจอ, RAM' : 'ชิ้นต่อไป') : (i === 0 ? 'เช่น HDD, เคส, ฟิล์มกันรอย' : 'ของอีกชิ้น')"
-              aria-label="ชื่อของที่ห้อยด้วย"
-              autocomplete="off"
-              @keydown.enter.exact.prevent="addKid(i)"
-            >
-            <input
-              v-model="k.price"
-              class="h-10 w-28 shrink-0 rounded-lg bg-transparent px-2 text-right text-[15px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-sub/80 focus:bg-bg"
-              inputmode="decimal"
-              placeholder="ราคา"
-              :aria-label="`ราคา ${k.name || 'ของที่ห้อยด้วย'}`"
-              autocomplete="off"
-              @keydown.enter.exact.prevent="addKid(i)"
-            >
-            <button type="button" :class="minus" :aria-label="k.id ? `แยก ${k.name} ออกไปเป็นของอีกชิ้น` : 'ลบช่องนี้'" :title="k.id ? 'แยกออกไปเป็นของอีกชิ้น' : 'ลบช่องนี้'" @click="dropKid(i)">
-              <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke-linecap="round" /></svg>
-            </button>
-            <label class="flex w-full min-w-0 items-center gap-1.5 pb-1 pl-2 text-sub">
-              <svg viewBox="0 0 16 16" class="size-3.5 shrink-0 fill-none stroke-current stroke-[1.6]" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" stroke-linecap="round" /></svg>
-              <input
-                v-model="k.link"
-                type="url"
-                class="h-8 min-w-0 flex-1 rounded-lg bg-transparent px-1.5 text-[13.5px] text-link outline-none placeholder:text-sub/70 focus:bg-bg"
-                placeholder="ลิงก์หน้าสินค้า (ถ้ามี)"
-                :aria-label="`ลิงก์ ${k.name || 'ของชิ้นนี้'}`"
-                autocomplete="off"
-                @keydown.enter.exact.prevent="addKid(i)"
+            <span class="pointer-events-none absolute top-10 -left-5 h-0.5 w-5" :style="{ background: eyelet }" aria-hidden="true" />
+            <span class="pointer-events-none absolute -top-2 -left-5 h-12 w-0.5" :style="{ background: eyelet }" aria-hidden="true" />
+            <!-- Its picture: click, drop, or paste while typing in this card -->
+            <div class="group/kp relative size-20 shrink-0 sm:size-24">
+              <button
+                type="button"
+                class="grid size-full place-items-center overflow-hidden rounded-xl bg-fill text-sub transition hover:text-ink"
+                :aria-label="k.image ? `เปลี่ยนรูป ${k.name || 'ชิ้นนี้'}` : `ใส่รูป ${k.name || 'ชิ้นนี้'}`"
+                @click="pickKidImage(i)"
               >
-            </label>
+                <img v-if="k.image" :src="k.image" alt="" referrerpolicy="no-referrer" class="size-full bg-white object-contain p-1">
+                <span v-else class="flex flex-col items-center gap-1 px-1 text-center text-[11.5px] leading-tight font-medium">
+                  <svg viewBox="0 0 32 32" class="size-6 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><rect x="4" y="6" width="24" height="20" rx="4" /><circle cx="12" cy="13" r="2.5" /><path d="M5 23l7-6 5 4 4-3 6 5" stroke-linejoin="round" /></svg>
+                  {{ kidBusy === i ? 'กำลังย่อ…' : 'ใส่รูป' }}
+                </span>
+              </button>
+              <button
+                v-if="k.image"
+                type="button"
+                class="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-ink text-bg opacity-100 shadow transition lg:opacity-0 lg:group-hover/kp:opacity-100"
+                :aria-label="`เอารูป ${k.name || 'ชิ้นนี้'} ออก`"
+                @click="k.image = ''"
+              >
+                <svg viewBox="0 0 16 16" class="size-3 fill-none stroke-current stroke-[2.2]" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" /></svg>
+              </button>
+            </div>
+
+            <div class="flex min-w-0 flex-1 flex-col">
+              <div class="flex items-center gap-1">
+                <input
+                  :id="`wf-kid-${i}`"
+                  v-model="k.name"
+                  class="h-10 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[15px] font-semibold outline-none placeholder:font-normal placeholder:text-sub/80 focus:bg-bg"
+                  maxlength="120"
+                  :placeholder="mode === 'pick' ? `ตัวเลือกที่ ${i + 1}` : asSet ? (i === 0 ? 'เช่น CPU, การ์ดจอ, RAM' : 'ชิ้นต่อไป') : (i === 0 ? 'เช่น HDD, เคส, ฟิล์มกันรอย' : 'ของอีกชิ้น')"
+                  aria-label="ชื่อ"
+                  autocomplete="off"
+                  @keydown.enter.exact.prevent="addKid(i)"
+                >
+                <button type="button" :class="[minus, 'size-8']" :aria-label="k.id ? `แยก ${k.name} ออกไปเป็นของอีกชิ้น` : 'ลบชิ้นนี้'" :title="k.id ? 'แยกออกไปเป็นของอีกชิ้น' : 'ลบชิ้นนี้'" @click="dropKid(i)">
+                  <svg viewBox="0 0 16 16" class="size-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke-linecap="round" /></svg>
+                </button>
+              </div>
+              <label class="flex items-center gap-1 px-2">
+                <span class="text-[13px] text-sub">{{ CURRENCIES[f.currency].symbol }}</span>
+                <input
+                  v-model="k.price"
+                  class="h-8 w-32 min-w-0 rounded-lg bg-transparent px-1.5 text-[15px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-sub/80 hover:bg-bg focus:bg-bg"
+                  inputmode="decimal"
+                  placeholder="ราคา"
+                  :aria-label="`ราคา ${k.name || 'ชิ้นนี้'}`"
+                  autocomplete="off"
+                  @keydown.enter.exact.prevent="addKid(i)"
+                >
+              </label>
+              <!-- Where to buy it: the brand's page, then any other shops -->
+              <label class="relative mt-1 block">
+                <span class="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 rounded bg-ink px-1 py-px text-[10px] font-bold tracking-wide text-bg">Official</span>
+                <input
+                  v-model="k.link"
+                  type="url"
+                  class="h-8 w-full min-w-0 rounded-lg bg-transparent pr-2 pl-[62px] text-[13.5px] text-link outline-none placeholder:text-sub/70 hover:bg-bg focus:bg-bg"
+                  placeholder="เว็บหรือร้านของแบรนด์"
+                  :aria-label="`ลิงก์ Official ของ ${k.name || 'ชิ้นนี้'}`"
+                  autocomplete="off"
+                >
+              </label>
+              <div v-for="(_, j) in k.shops" :key="j" class="flex items-center">
+                <input
+                  :id="`wf-kid-${i}-shop-${j}`"
+                  v-model="k.shops[j]"
+                  type="url"
+                  class="h-8 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-[13.5px] text-link outline-none placeholder:text-sub/70 hover:bg-bg focus:bg-bg"
+                  placeholder="Shopee, Lazada, …"
+                  :aria-label="`ลิงก์ร้านอื่นของ ${k.name || 'ชิ้นนี้'}`"
+                  autocomplete="off"
+                >
+                <button type="button" :class="[minus, 'size-7']" aria-label="ลบลิงก์ร้านนี้" @click="k.shops.splice(j, 1)">
+                  <svg viewBox="0 0 16 16" class="size-3.5 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke-linecap="round" /></svg>
+                </button>
+              </div>
+              <button type="button" class="self-start rounded-full px-2 py-1 text-[13px] font-medium text-link transition hover:bg-link/10" @click="addKidShop(i)">+ ร้านอื่น</button>
+            </div>
           </div>
         </template>
         <div v-if="asSet" class="mt-2 ml-6 flex flex-wrap items-center gap-1">
@@ -481,6 +598,7 @@ const minus = 'grid size-9 shrink-0 place-items-center rounded-full text-sub tra
             </select>
           </label>
         </div>
+        <input ref="kidPickEl" type="file" accept="image/*" class="sr-only" tabindex="-1" aria-label="เลือกรูป" @change="onKidPick">
         <p v-if="kids.some(k => k.unlink)" class="ml-8 text-[13px] text-sub">ชิ้นที่เอาออกจะแยกไปเป็นการ์ดของตัวเองเมื่อบันทึก</p>
       </div>
       </div>
